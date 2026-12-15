@@ -124,6 +124,16 @@ Type documentation can be generated with `puppet doc -r type` or viewed on the
       target    => '/etc/pam.conf',
     }
 
+### manage a Debian style @include line
+
+    pam { "Include common-auth in sshd":
+      ensure   => present,
+      service  => 'sshd',
+      control  => 'include',
+      module   => 'common-auth',
+      position => 'before first',
+    }
+
 ### allow multiple entries with same control value
 
     pam { "Set invalid login 3 times deny in password-auth -fail":

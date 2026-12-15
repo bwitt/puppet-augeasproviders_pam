@@ -289,6 +289,43 @@ describe 'pam' do
     end
   end
 
+  context 'when managing @include lines' do
+    before(:all) do
+      shell("printf '@include common-auth\\naccount required pam_nologin.so\\n@include common-account\\n' > /etc/pam.d/puppet-test-manage-include")
+    end
+
+    it_behaves_like 'an idempotent resource' do
+      let(:manifest) do
+        <<~PUPPET
+          pam { 'Remove common-account from puppet-test-manage-include':
+            ensure  => absent,
+            service => 'puppet-test-manage-include',
+            control => 'include',
+            module  => 'common-account',
+          }
+          pam { 'Add common-session to puppet-test-manage-include':
+            ensure   => present,
+            service  => 'puppet-test-manage-include',
+            control  => 'include',
+            module   => 'common-session',
+            position => 'after last',
+          }
+          pam { 'Move common-auth in puppet-test-manage-include':
+            ensure   => positioned,
+            service  => 'puppet-test-manage-include',
+            control  => 'include',
+            module   => 'common-auth',
+            position => 'after module pam_nologin.so',
+          }
+        PUPPET
+      end
+    end
+
+    describe file('/etc/pam.d/puppet-test-manage-include') do
+      its(:content) { is_expected.to match(%r{\Aaccount[ \t]+required[ \t]+pam_nologin\.so\n@include[ \t]+common-auth\n@include[ \t]+common-session\n\z}) }
+    end
+  end
+
   context 'with optional => true' do
     before(:all) do
       shell("printf 'session required pam_env.so\\n' > /etc/pam.d/puppet-test-optional")

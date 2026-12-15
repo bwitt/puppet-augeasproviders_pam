@@ -52,6 +52,20 @@ describe provider_class do
       end
     end
 
+    it 'creates an include line' do
+      apply!(Puppet::Type.type(:pam).new(
+               title: 'Include common-auth',
+               service: 'sshd',
+               control: 'include',
+               module: 'common-auth',
+               target: target,
+               provider: 'augeas',
+               ensure: 'present',
+             ))
+
+      expect(File.read(target)).to match(%r{^@include common-auth$})
+    end
+
     it 'creates two new entries' do
       apply!(Puppet::Type.type(:pam).new(
                title: 'Add pam_test.so to auth for system-auth',
@@ -394,6 +408,87 @@ describe provider_class do
       expect(txn.any_failed?).not_to eq(nil)
       expect(@logs.first.level).to eq(:err) # rubocop:todo RSpec/InstanceVariable
       expect(@logs.first.message.include?(target)).to eq(true) # rubocop:todo RSpec/InstanceVariable
+    end
+  end
+
+  context 'with Debian @include lines' do
+    let(:tmptarget) { aug_fixture('debian') }
+    let(:target) { tmptarget.path }
+
+    def include_line(mod, params = {})
+      Puppet::Type.type(:pam).new(
+        title: "Include #{mod}",
+        service: 'sshd',
+        control: 'include',
+        module: mod,
+        target: target,
+        provider: 'augeas',
+        ensure: 'present',
+        **params,
+      )
+    end
+
+    def entries
+      aug_open(target, 'Pam.lns') do |aug|
+        aug.match("*[label()!='#comment']").map { |p| aug.get(p) || aug.get("#{p}/module") }
+      end
+    end
+
+    it 'lists include lines as instances' do
+      allow(provider_class).to receive(:target).and_return(target)
+      inst = provider_class.instances.map do |p|
+        {
+          type: p.get(:type),
+          control: p.get(:control),
+          module: p.get(:module),
+        }
+      end
+
+      expect(inst).to eq([
+                           { type: :absent, control: 'include', module: 'common-auth' },
+                           { type: 'account', control: 'required', module: 'pam_nologin.so' },
+                           { type: :absent, control: 'include', module: 'common-account' },
+                           { type: 'session', control: 'required', module: 'pam_limits.so' },
+                           { type: :absent, control: 'include', module: 'common-session' },
+                           { type: :absent, control: 'include', module: 'common-password' },
+                         ])
+    end
+
+    it 'does not change an existing include line' do
+      before = File.read(target)
+      apply!(include_line('common-auth'))
+
+      expect(File.read(target)).to eq(before)
+    end
+
+    {
+      'before last' => %w[common-auth pam_nologin.so common-account pam_limits.so common-session common-test common-password],
+      'after last' => %w[common-auth pam_nologin.so common-account pam_limits.so common-session common-password common-test],
+      'before first' => %w[common-test common-auth pam_nologin.so common-account pam_limits.so common-session common-password],
+      'before module pam_limits.so' => %w[common-auth pam_nologin.so common-account common-test pam_limits.so common-session common-password],
+    }.each do |position, order|
+      it "adds an include line #{position}" do
+        apply!(include_line('common-test', position: position))
+
+        expect(entries).to eq(order)
+        expect(File.read(target)).to match(%r{^@include common-test$})
+      end
+    end
+
+    it 'moves an include line' do
+      apply!(include_line('common-auth', position: 'after last', ensure: 'positioned'))
+
+      expect(entries).to eq(%w[pam_nologin.so common-account pam_limits.so common-session common-password common-auth])
+    end
+
+    it 'removes an include line' do
+      apply!(include_line('common-account', ensure: 'absent'))
+
+      expect(entries).to eq(%w[common-auth pam_nologin.so pam_limits.so common-session common-password])
+    end
+
+    it 'rejects arguments on include lines' do
+      expect { include_line('common-auth', arguments: ['debug']) }.to raise_error(Puppet::ResourceError, %r{do not support arguments})
     end
   end
 

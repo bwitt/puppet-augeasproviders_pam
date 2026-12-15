@@ -53,7 +53,8 @@ filename under /etc/pam.d"
   end
 
   newparam(:type) do
-    desc 'The PAM service type of the setting: account, auth, password, session.'
+    desc 'The PAM service type of the setting: account, auth, password, session.
+Omit it with `control => include` to manage a Debian style `@include` line.'
     newvalues(:account, :auth, :password, :session)
   end
 
@@ -119,5 +120,12 @@ Value is matched as follows:
 
   newparam(:target) do
     desc 'The file in which to store the settings, defaults to `/etc/pam.d/{service}`.'
+  end
+
+  validate do
+    if self[:type].nil? && self[:control] == 'include'
+      raise ArgumentError, '@include lines do not support arguments' unless Array(self[:arguments]).empty?
+      raise ArgumentError, '@include lines do not support optional' if self[:optional] == :true
+    end
   end
 end

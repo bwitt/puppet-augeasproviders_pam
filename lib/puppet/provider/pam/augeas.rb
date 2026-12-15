@@ -21,6 +21,15 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
                'last' => "*[type='%s'][last()]", },
   }.freeze
 
+  # Same as above for entries without a type, like @include lines
+  PAM_UNTYPED_POSITION_ALIASES = { # rubocop:todo Lint/ConstantDefinitionInBlock
+    true => { 'first' => "*[control='%s'][1]",
+              'last' => "*[control='%s'][last()]",
+              'module' => "*[module='%s'][1]", },
+    false => { 'first' => "*[label()!='#comment'][1]",
+               'last' => "*[label()!='#comment'][last()]", },
+  }.freeze
+
   confine feature: :augeas
 
   default_file { '/etc/pam.d/system-auth' }
@@ -37,7 +46,14 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     (target(resource) == '/etc/pam.conf') ? 'pamconf.lns' : 'pam.lns'
   end
 
+  # Debian style `@include` lines have no type and `include` as control
+  def self.include_line?(resource)
+    resource[:type].nil? && resource[:control] == 'include'
+  end
+
   resource_path do |resource|
+    next "$target/include[.='#{resource[:module]}']" if include_line?(resource)
+
     service = resource[:service]
     type = resource[:type]
     mod = resource[:module]
@@ -52,9 +68,11 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
   def self.position_path(position, type)
     placement, identifier, value = position.split(%r{ })
     key = !value.nil?
-    if PAM_POSITION_ALIASES[key].key? identifier
-      expr = PAM_POSITION_ALIASES[key][identifier]
-      expr = key ? format(expr, type, value) : format(expr, type)
+    aliases = type.nil? ? PAM_UNTYPED_POSITION_ALIASES : PAM_POSITION_ALIASES
+    if aliases[key].key? identifier
+      expr = aliases[key][identifier]
+      args = [type, value].compact
+      expr = format(expr, *args)
     else
       # if the identifier is not in the mapping
       # we assume that its an xpath and so
@@ -84,6 +102,11 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     augopen do |aug|
       resources = []
       aug.match("$target/*[label()!='#comment']").each do |spath|
+        if path_label(aug, spath) == 'include'
+          resources << new(ensure: :present, control: 'include', module: aug.get(spath), arguments: [], optional: :false)
+          next
+        end
+
         optional = (!aug.match("#{spath}/optional").empty?).to_s.to_sym
         type = aug.get("#{spath}/type")
         control = aug.get("#{spath}/control")
@@ -103,6 +126,11 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
   end
 
   define_aug_method!(:create) do |aug, resource|
+    if include_line?(resource)
+      create_include(aug, resource)
+      next
+    end
+
     path = next_seq(aug.match('$target/*'))
     entry_path = "$target/#{path}"
     # we pull type, control, and position out because we actually
@@ -125,6 +153,19 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     end
   end
 
+  def self.create_include(aug, resource)
+    expr, placement = position_path(resource[:position], nil) unless resource[:position].nil?
+    if expr.nil? || aug.match("$target/#{expr}").empty?
+      aug.set('$target/include[last()+1]', resource[:module])
+    else
+      # Keep a reference to the anchor, as expr may match the new node
+      aug.defvar('anchor', "$target/#{expr}")
+      aug.insert('$anchor', 'include', placement == 'before')
+      sibling = (placement == 'before') ? 'preceding-sibling' : 'following-sibling'
+      aug.set("$anchor/#{sibling}::*[1]", resource[:module])
+    end
+  end
+
   define_aug_method(:optional) do |aug, _resource|
     (!aug.match('$resource/optional').empty?).to_s.to_sym
   end
@@ -137,7 +178,11 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     end
   end
 
-  attr_aug_accessor(:control)
+  define_aug_method(:control) do |aug, resource|
+    include_line?(resource) ? 'include' : aug.get('$resource/control')
+  end
+
+  attr_aug_writer(:control)
 
   attr_aug_accessor(:arguments, type: :array, label: 'argument')
 end

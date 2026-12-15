@@ -1,0 +1,17 @@
+# PAM configuration for the Secure Shell service
+
+# Standard Un*x authentication.
+@include common-auth
+
+account    required     pam_nologin.so
+
+# Standard Un*x authorization.
+@include common-account
+
+session    required     pam_limits.so
+
+# Standard Un*x session setup and teardown.
+@include common-session
+
+# Standard Un*x password updating.
+@include common-password
