@@ -44,6 +44,14 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     conds << "type='#{resource[:type]}'" unless resource[:type].nil?
     conds << "module='#{resource[:module]}'"
     conds << "control='#{resource[:control]}'" if resource[:control_is_param] == :true
+    if resource[:arguments_is_param] == :true
+      args = Array(resource[:arguments])
+      conds << "count(argument)=#{args.size}"
+      args.each_with_index do |arg, i|
+        quoted = arg.include?("'") ? "\"#{arg}\"" : "'#{arg}'"
+        conds << "argument[#{i + 1}]=#{quoted}"
+      end
+    end
     "$target/*[#{conds.join(' and ')}]"
   end
 
