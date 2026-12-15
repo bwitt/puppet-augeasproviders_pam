@@ -136,6 +136,31 @@ Type documentation can be generated with `puppet doc -r type` or viewed on the
       arguments        => ['authfail','deny=3','unlock_time=604800','fail_interval=900'],
     }
 
+### allow multiple entries that only differ by their arguments
+
+    pam { "Set pam_faillock preauth in password-auth":
+      ensure             => present,
+      service            => 'password-auth',
+      type               => 'auth',
+      control            => 'required',
+      module             => 'pam_faillock.so',
+      arguments          => ['preauth','silent','deny=5','unlock_time=900'],
+      arguments_is_param => true,
+    }
+
+    pam { "Set pam_faillock authfail in password-auth":
+      ensure             => present,
+      service            => 'password-auth',
+      type               => 'auth',
+      control            => 'required',
+      module             => 'pam_faillock.so',
+      arguments          => ['authfail','deny=5','unlock_time=900'],
+      arguments_is_param => true,
+    }
+
+Changing the arguments of such an entry adds a new entry, so remove the old one
+with `ensure => absent`.
+
 ## Issues
 
 Please file any issues or suggestions [on GitHub](https://github.com/hercules-team/augeasproviders_pam/issues).

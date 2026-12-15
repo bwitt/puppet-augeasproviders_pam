@@ -42,10 +42,19 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     type = resource[:type]
     mod = resource[:module]
     control_cond = (resource[:control_is_param] == :true) ? "and control='#{resource[:control]}'" : ''
+    arguments_cond = ''
+    if resource[:arguments_is_param] == :true
+      args = Array(resource[:arguments])
+      arguments_cond = "and count(argument)=#{args.size}"
+      args.each_with_index do |arg, i|
+        quoted = arg.include?("'") ? "\"#{arg}\"" : "'#{arg}'"
+        arguments_cond += " and argument[#{i + 1}]=#{quoted}"
+      end
+    end
     if target == '/etc/pam.conf'
-      "$target/*[service='#{service}' and type='#{type}' and module='#{mod}' #{control_cond}]"
+      "$target/*[service='#{service}' and type='#{type}' and module='#{mod}' #{control_cond} #{arguments_cond}]"
     else
-      "$target/*[type='#{type}' and module='#{mod}' #{control_cond}]"
+      "$target/*[type='#{type}' and module='#{mod}' #{control_cond} #{arguments_cond}]"
     end
   end
 

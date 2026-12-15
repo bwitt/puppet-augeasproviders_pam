@@ -351,6 +351,64 @@ describe provider_class do
           expect(aug.get('./*[type="password" and module="pam_pwquality.so"]/control')).to eq('requisite')
         end
       end
+
+      it 'adds entries that only differ by arguments when arguments_is_param is true' do
+        resources = [%w[preauth silent], %w[authfail deny=3]].map do |arguments|
+          Puppet::Type.type(:pam).new(
+            title: "Set pam_faillock.so #{arguments.first}",
+            service: 'system-auth',
+            type: 'auth',
+            control: 'required',
+            arguments_is_param: true,
+            arguments: arguments,
+            module: 'pam_faillock.so',
+            position: 'before module pam_deny.so',
+            target: target,
+            provider: 'augeas',
+            ensure: 'present',
+          )
+        end
+        apply!(*resources)
+
+        expect(File.read(target)).to match(%r{^auth\s+required\s+pam_faillock\.so preauth silent\nauth\s+required\s+pam_faillock\.so authfail deny=3\nauth\s+required\s+pam_deny\.so$})
+      end
+
+      it 'updates the entry with matching arguments when arguments_is_param is true' do
+        apply!(Puppet::Type.type(:pam).new(
+                 title: 'Change control of pwquality check',
+                 service: 'system-auth',
+                 type: 'password',
+                 control: 'required',
+                 arguments_is_param: true,
+                 arguments: ['try_first_pass', 'retry=3', 'type='],
+                 module: 'pam_pwquality.so',
+                 target: target,
+                 provider: 'augeas',
+                 ensure: 'present',
+               ))
+
+        expect(File.read(target)).to match(%r{^password\s+required\s+pam_pwquality\.so try_first_pass retry=3 type=$})
+        expect(File.read(target).scan('pam_pwquality.so').size).to eq(1)
+      end
+
+      it 'matches arguments containing quotes when arguments_is_param is true' do
+        resource = {
+          title: 'Add pam_exec.so with a quoted argument',
+          service: 'system-auth',
+          type: 'session',
+          control: 'optional',
+          arguments_is_param: true,
+          arguments: ["[cmd='/bin/true']"],
+          module: 'pam_exec.so',
+          target: target,
+          provider: 'augeas',
+          ensure: 'present',
+        }
+        apply!(Puppet::Type.type(:pam).new(**resource))
+        apply!(Puppet::Type.type(:pam).new(**resource))
+
+        expect(File.read(target).scan("pam_exec.so [cmd='/bin/true']").size).to eq(1)
+      end
     end
 
     describe 'when removing settings' do

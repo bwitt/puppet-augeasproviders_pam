@@ -169,6 +169,43 @@ describe 'pam' do
     end
   end
 
+  context 'with arguments_is_param => true' do
+    before(:all) do
+      shell("printf 'auth required pam_env.so\\nauth required pam_deny.so\\n' > /etc/pam.d/puppet-test-arguments-param")
+    end
+
+    it_behaves_like 'an idempotent resource' do
+      let(:manifest) do
+        <<~PUPPET
+          pam { 'Set preauth pam_faillock in puppet-test-arguments-param auth':
+            ensure             => present,
+            service            => 'puppet-test-arguments-param',
+            type               => 'auth',
+            control            => 'required',
+            module             => 'pam_faillock.so',
+            arguments          => ['preauth', 'silent', 'deny=5', 'unlock_time=900'],
+            arguments_is_param => true,
+            position           => 'before module pam_deny.so',
+          }
+          pam { 'Set authfail pam_faillock in puppet-test-arguments-param auth':
+            ensure             => present,
+            service            => 'puppet-test-arguments-param',
+            type               => 'auth',
+            control            => 'required',
+            module             => 'pam_faillock.so',
+            arguments          => ['authfail', 'deny=5', 'unlock_time=900'],
+            arguments_is_param => true,
+            position           => 'before module pam_deny.so',
+          }
+        PUPPET
+      end
+    end
+
+    describe file('/etc/pam.d/puppet-test-arguments-param') do
+      its(:content) { is_expected.to match(%r{\Aauth[ \t]+required[ \t]+pam_env\.so\nauth[ \t]+required[ \t]+pam_faillock\.so[ \t]+preauth[ \t]+silent[ \t]+deny=5[ \t]+unlock_time=900\nauth[ \t]+required[ \t]+pam_faillock\.so[ \t]+authfail[ \t]+deny=5[ \t]+unlock_time=900\nauth[ \t]+required[ \t]+pam_deny\.so\n\z}) }
+    end
+  end
+
   context 'with position variants' do
     before(:all) do
       %w[before-first after-first before-last after-last xpath before-last-required].each do |variant|

@@ -92,6 +92,19 @@ filename under /etc/pam.d"
     end
   end
 
+  newparam(:arguments_is_param, boolean: true) do
+    desc 'Whether `arguments` should be considered a parameter or a property.
+This allows multiple entries with the same type, module and control that only differ by their arguments.
+Changing the arguments then adds a new entry instead of updating the existing one.'
+
+    newvalues :false, :true
+    defaultto :false
+
+    munge do |value|
+      @resource.munge_boolean(value)
+    end
+  end
+
   newparam(:position) do
     desc "A three part text field that providers the placement position of an entry.
 
