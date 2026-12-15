@@ -120,7 +120,7 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
     aug.set("#{entry_path}/type", type)
     aug.set("#{entry_path}/control", control)
     aug.set("#{entry_path}/module", resource[:module])
-    resource[:arguments].each do |argument|
+    Array(resource[:arguments]).each do |argument|
       aug.set("#{entry_path}/argument[last()+1]", argument)
     end
   end

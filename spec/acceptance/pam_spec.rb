@@ -87,6 +87,31 @@ describe 'pam' do
     end
   end
 
+  context 'when removing all arguments' do
+    before(:all) do
+      shell("printf 'auth required pam_env.so\\nauth sufficient pam_unix.so nullok try_first_pass\\nauth required pam_deny.so\\n' > /etc/pam.d/puppet-test-no-arguments")
+    end
+
+    it_behaves_like 'an idempotent resource' do
+      let(:manifest) do
+        <<~PUPPET
+          pam { 'Remove arguments from pam_unix in puppet-test-no-arguments auth':
+            ensure    => present,
+            service   => 'puppet-test-no-arguments',
+            type      => 'auth',
+            control   => 'sufficient',
+            module    => 'pam_unix.so',
+            arguments => [],
+          }
+        PUPPET
+      end
+    end
+
+    describe file('/etc/pam.d/puppet-test-no-arguments') do
+      its(:content) { is_expected.to match(%r{\Aauth[ \t]+required[ \t]+pam_env\.so\nauth[ \t]+sufficient[ \t]+pam_unix\.so\nauth[ \t]+required[ \t]+pam_deny\.so\n\z}) }
+    end
+  end
+
   context 'with a complex control' do
     before(:all) do
       shell("printf 'auth [success=1 default=ignore] pam_unix.so nullok\\nauth requisite pam_deny.so\\n' > /etc/pam.d/puppet-test-complex-control")

@@ -293,6 +293,37 @@ describe provider_class do
         end
       end
 
+      it 'removes all arguments when set to an empty array' do
+        apply!(Puppet::Type.type(:pam).new(
+                 title: 'Remove all arguments from pwquality check',
+                 service: 'system-auth',
+                 type: 'password',
+                 control: 'requisite',
+                 module: 'pam_pwquality.so',
+                 arguments: [],
+                 target: target,
+                 provider: 'augeas',
+                 ensure: 'present',
+               ))
+
+        expect(File.read(target)).to match(%r{^password\s+requisite\s+pam_pwquality\.so$})
+      end
+
+      it 'keeps existing arguments when not set' do
+        apply!(Puppet::Type.type(:pam).new(
+                 title: 'Leave pwquality arguments alone',
+                 service: 'system-auth',
+                 type: 'password',
+                 control: 'required',
+                 module: 'pam_pwquality.so',
+                 target: target,
+                 provider: 'augeas',
+                 ensure: 'present',
+               ))
+
+        expect(File.read(target)).to match(%r{^password\s+required\s+pam_pwquality\.so try_first_pass retry=3 type=$})
+      end
+
       it 'changes the value of control' do
         apply!(Puppet::Type.type(:pam).new(
                  title: 'Remove type= from pwquality check',

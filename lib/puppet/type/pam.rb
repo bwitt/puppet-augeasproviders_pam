@@ -73,8 +73,13 @@ filename under /etc/pam.d"
   end
 
   newproperty(:arguments, array_matching: :all) do
-    desc 'Arguments to assign for the module.'
-    defaultto { [] }
+    desc 'Arguments to assign for the module. Set to an empty array to remove all arguments.'
+
+    def insync?(is)
+      return is.empty? if @should.empty?
+
+      super
+    end
   end
 
   newproperty(:control) do
