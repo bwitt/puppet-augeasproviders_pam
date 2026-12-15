@@ -54,7 +54,8 @@ filename under /etc/pam.d"
 
   newparam(:type) do
     desc 'The PAM service type of the setting: account, auth, password, session.
-Can be omitted with `ensure => absent` to remove the module from all types.'
+Can be omitted with `ensure => absent` to remove the module from all types,
+or with `control => include` to manage a Debian style `@include` line.'
     newvalues(:account, :auth, :password, :session)
   end
 
@@ -127,6 +128,13 @@ Value is matched as follows:
   end
 
   validate do
-    raise ArgumentError, 'type is required unless ensure is absent' if self[:type].nil? && %i[present positioned].include?(self[:ensure])
+    if self[:type].nil?
+      if self[:control] == 'include'
+        raise ArgumentError, '@include lines do not support arguments' unless Array(self[:arguments]).empty?
+        raise ArgumentError, '@include lines do not support optional' if self[:optional] == :true
+      elsif %i[present positioned].include?(self[:ensure])
+        raise ArgumentError, 'type is required unless ensure is absent'
+      end
+    end
   end
 end
