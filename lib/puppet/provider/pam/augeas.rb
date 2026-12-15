@@ -80,8 +80,8 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
 
   def self.instances
     augopen do |aug|
-      resources = []
-      aug.match("$target/*[label()!='#comment']").each do |spath|
+      entries = []
+      aug.match('$target/*[module]').each do |spath|
         optional = (!aug.match("#{spath}/optional").empty?).to_s.to_sym
         type = aug.get("#{spath}/type")
         control = aug.get("#{spath}/control")
@@ -94,9 +94,16 @@ Puppet::Type.type(:pam).provide(:augeas, parent: Puppet::Type.type(:augeasprovid
                   module: mod,
                   arguments: arguments, }
         entry[:service] = aug.get("#{spath}/service") if target == '/etc/pam.conf'
-        resources << new(entry)
+        entries << entry
       end
-      resources
+
+      # Match on control too when type and module are not unique
+      groups = entries.group_by { |e| e.values_at(:service, :type, :module) }
+      entries.map do |entry|
+        entry[:name] = entry.values_at(:service, :type, :control, :module).compact.join(' ')
+        entry[:control_is_param] = :true if groups[entry.values_at(:service, :type, :module)].size > 1
+        new(entry)
+      end
     end
   end
 

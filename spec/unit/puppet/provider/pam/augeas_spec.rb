@@ -132,6 +132,21 @@ describe provider_class do
                                arguments: ['try_first_pass', 'retry=3', 'type='], })
     end
 
+    it 'lists named resources' do
+      allow(provider_class).to receive(:target).and_return(target)
+      resources = Puppet::Type.type(:pam).instances
+
+      expect(resources.size).to eq(21)
+      expect(resources.first.name).to eq('auth required pam_env.so')
+
+      resource = resources.find { |r| r.name == 'auth sufficient pam_unix.so' }.to_resource
+      expect(resource[:ensure]).to eq(:present)
+      expect(resource[:type]).to eq(:auth)
+      expect(resource[:module]).to eq('pam_unix.so')
+      expect(resource[:control]).to eq('sufficient')
+      expect(resource[:arguments]).to eq(%w[nullok try_first_pass])
+    end
+
     it 'reports the optional flag of instances' do
       allow(provider_class).to receive(:target).and_return(target)
       inst = provider_class.instances.map do |p|
@@ -466,6 +481,17 @@ describe provider_class do
                                control: 'optional',
                                module: 'pam_systemd.so',
                                arguments: [], })
+    end
+
+    it 'matches on control when type and module are not unique' do
+      allow(provider_class).to receive(:target).and_return(target)
+      resources = Puppet::Type.type(:pam).instances.select { |r| r[:type] == :session && r[:module] == 'pam_permit.so' }
+
+      expect(resources.map(&:name)).to eq(['session [default=1] pam_permit.so', 'session required pam_permit.so'])
+      resources.each do |resource|
+        expect(resource[:control_is_param]).to eq(:true)
+        expect(resource.to_resource[:control]).to eq(resource.name.split[1])
+      end
     end
 
     it 'can modify Ubuntu 24.04 style PAM entries' do

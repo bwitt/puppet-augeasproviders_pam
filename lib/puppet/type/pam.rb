@@ -31,6 +31,17 @@ The resource name is a descriptive string only due to the non-uniqueness of any 
     end
   end
 
+  # Copy the parameters identifying each entry from the provider
+  def self.instances
+    super.each do |resource|
+      %i[service type module control_is_param].each do |param|
+        value = resource.provider.get(param)
+        resource[param] = value unless value == :absent
+      end
+      resource[:control] = resource.provider.get(:control) if resource[:control_is_param] == :true
+    end
+  end
+
   def munge_boolean(value)
     case value
     when true, 'true', :true

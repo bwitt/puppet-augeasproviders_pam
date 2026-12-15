@@ -354,6 +354,26 @@ describe 'pam' do
     end
   end
 
+  context 'with puppet resource' do
+    before(:all) do
+      shell("printf '@include common-auth\\nauth required pam_env.so\\nauth sufficient pam_unix.so nullok\\nsession [default=1] pam_permit.so\\nsession required pam_permit.so\\n' > /etc/pam.d/system-auth")
+    end
+
+    after(:all) do
+      shell('rm -f /etc/pam.d/system-auth')
+    end
+
+    it 'lists the entries of the default file' do
+      result = shell('/opt/puppetlabs/bin/puppet resource pam')
+
+      expect(result.stdout).to match(%r{pam \{ 'auth sufficient pam_unix\.so':\n\s+ensure\s+=> 'present',})
+      expect(result.stdout).to match(%r{arguments\s+=> \['nullok'\],})
+      expect(result.stdout).to match(%r{pam \{ 'session \[default=1\] pam_permit\.so':\n\s+ensure\s+=> 'present',})
+      expect(result.stdout).to match(%r{pam \{ 'session required pam_permit\.so':\n\s+ensure\s+=> 'present',})
+      expect(result.stdout).not_to match(%r{common-auth})
+    end
+  end
+
   context 'with a target outside /etc/pam.d' do
     before(:all) do
       shell("printf 'auth required pam_env.so\\n' > /etc/pam-test.conf")
